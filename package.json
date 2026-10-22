@@ -6,22 +6,19 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint",
-    "worker": "node --env-file=.env.local --experimental-vm-modules lib/queue/generationWorker.js"
+    "lint": "eslint"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.98.0",
     "@monaco-editor/react": "^4.7.0",
     "@supabase/ssr": "^0.10.3",
     "@supabase/supabase-js": "^2.106.2",
-    "bullmq": "^5.77.4",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "dagre": "^0.8.5",
     "date-fns": "^4.3.0",
     "dotenv": "^16.6.1",
     "groq-sdk": "^1.2.1",
-    "ioredis": "^5.11.0",
     "jszip": "^3.10.1",
     "lucide-react": "^1.16.0",
     "nanoid": "^5.1.11",

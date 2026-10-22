@@ -49,11 +49,30 @@ export default function LoginPage() {
   const supabase = createClient()
 
   async function handleLogin() {
-    if (!email || !password) return
-    setLoading(true); setError('')
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
-    if (error) { setError(error.message); setLoading(false) }
-    else router.push('/dashboard')
+    if (!email || !password) {
+      setError('Please enter both email and password.')
+      return
+    }
+    setLoading(true)
+    setError('')
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      })
+      if (error) {
+        setError(error.message)
+        setLoading(false)
+      } else if (data?.user) {
+        router.refresh()
+        window.location.href = '/dashboard'
+      } else {
+        setLoading(false)
+      }
+    } catch (err) {
+      setError(err?.message || 'Login failed. Please try again.')
+      setLoading(false)
+    }
   }
 
   const inputStyle = {
@@ -136,11 +155,20 @@ export default function LoginPage() {
               onKeyDown={e => e.key === 'Enter' && handleLogin()}
               placeholder="••••••••" style={{ ...inputStyle, paddingRight: '44px' }}
             />
-            <button onClick={() => setShowPw(p => !p)} style={{
-              position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)',
-              background: 'none', border: 'none', color: 'rgba(255,255,255,0.35)', cursor: 'pointer', padding: 0, display: 'flex'
-            }}>
-              {showPw ? <EyeOn /> : <EyeOff />}
+            <button
+              type="button"
+              onClick={() => setShowPw(p => !p)}
+              onMouseDown={e => e.preventDefault()}
+              title={showPw ? 'Hide password' : 'Show password'}
+              aria-label={showPw ? 'Hide password' : 'Show password'}
+              style={{
+                position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)',
+                background: 'none', border: 'none', color: showPw ? '#a78bfa' : 'rgba(255,255,255,0.4)',
+                cursor: 'pointer', padding: '6px', borderRadius: '6px', display: 'flex',
+                alignItems: 'center', justifyContent: 'center'
+              }}
+            >
+              {showPw ? <EyeOff /> : <EyeOn />}
             </button>
           </div>
         </div>
@@ -179,7 +207,7 @@ export default function LoginPage() {
         </div>
 
         <p style={{ textAlign: 'center', fontSize: '13px', color: 'rgba(255,255,255,0.35)' }}>
-          Don't have an account?{' '}
+          Don&apos;t have an account?{' '}
           <Link href="/signup" style={{ color: '#818cf8', fontWeight: '600', textDecoration: 'none' }}>Sign up</Link>
         </p>
       </div>

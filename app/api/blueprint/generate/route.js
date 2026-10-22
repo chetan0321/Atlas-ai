@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { createChatCompletion } from '@/lib/claude/client'
+import { createChatCompletion, GROQ_MODEL } from '@/lib/claude/client'
 
 export async function POST(request) {
   const supabase = await createClient()
@@ -13,7 +13,7 @@ export async function POST(request) {
     const { description, research } = await request.json()
 
     const response = await createChatCompletion({
-      model: 'llama-3.3-70b-versatile',
+      model: GROQ_MODEL,
       max_tokens: 3000,
       messages: [
         {

@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { NextResponse } from 'next/server'
-import { createChatCompletion } from '@/lib/claude/client'
+import { createChatCompletion, GROQ_MODEL } from '@/lib/claude/client'
 
 export const maxDuration = 60 // Vercel hobby max
 
@@ -11,7 +11,7 @@ function parseJSON(raw, fallback) {
 }
 
 async function runAgent(agentName, blueprint, tier) {
-  const model = 'llama-3.3-70b-versatile'
+  const model = GROQ_MODEL
 
   if (agentName === 'frontend') {
     const r = await createChatCompletion({

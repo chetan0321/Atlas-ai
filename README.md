@@ -99,7 +99,7 @@ Hosting cost: **~$50–200/month**
 | Auth + Database | Supabase |
 | Visual Graph Editor | ReactFlow |
 | Code Editor | Monaco Editor |
-| Job Queue | BullMQ + Redis |
+| Generation Architecture | Serverless Parallel Agents |
 | Payments | Stripe |
 | Email | Resend |
 | Deployment | Vercel |
@@ -189,8 +189,7 @@ atlas-ai/
 │   └── deploy/           # Deployment status
 ├── lib/
 │   ├── supabase/         # ✅ Supabase clients (browser + server)
-│   ├── claude/           # AI client + agent functions
-│   └── queue/            # BullMQ workers
+│   └── claude/           # AI client + agent functions
 ├── proxy.js              # Route protection middleware
 ├── .env.example          # ✅ Environment variable template
 └── .env.local            # ⛔ Never committed (your real keys)

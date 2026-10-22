@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { NextResponse } from 'next/server'
-import { createChatCompletion } from '@/lib/claude/client'
+import { createChatCompletion, GROQ_MODEL } from '@/lib/claude/client'
 
 export const maxDuration = 60
 
@@ -29,7 +29,7 @@ export async function POST(request) {
     const preview = existingFiles.map(f => `=== ${f.file_path} ===\n${String(f.content).slice(0, 200)}...`).join('\n\n').slice(0, 4000)
 
     const r = await createChatCompletion({
-      model: 'llama-3.3-70b-versatile',
+      model: GROQ_MODEL,
       max_tokens: 2000,
       messages: [
         { role: 'system', content: `You are a software architect reviewing code. Return JSON: { "fixes": { "filepath": "content" }, "summary": "string" }. Return ONLY valid JSON.` },
