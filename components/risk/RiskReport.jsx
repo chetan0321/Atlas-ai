@@ -8,7 +8,7 @@ const SEVERITY_STYLES = {
   low:    { bg: 'rgba(34,197,94,0.15)', color: '#4ade80', border: 'rgba(34,197,94,0.3)', label: 'LOW RISK' }
 }
 
-export default function RiskReport({ report, onContinue, onBack }) {
+export default function RiskReport({ report, onContinue, onBack, disabled = false }) {
   const [dismissed, setDismissed] = useState(new Set())
 
   function toggleDismiss(key) {
@@ -69,7 +69,7 @@ export default function RiskReport({ report, onContinue, onBack }) {
           </div>
         </div>
         <div style={{ fontSize: '26px', fontWeight: '800', color: '#fff' }}>
-          ${report.cost_estimate_usd_per_month}
+          ${report.cost_estimate_usd_per_month ?? 0}
           <span style={{ fontSize: '13px', color: 'rgba(255,255,255,0.4)', fontWeight: '500' }}>/mo</span>
         </div>
       </div>
@@ -142,14 +142,14 @@ export default function RiskReport({ report, onContinue, onBack }) {
         >
           ← Back to Blueprint
         </button>
-        <button onClick={onContinue} className="rr-btn" style={{
-          background: 'linear-gradient(135deg,#7c3aed,#4f46e5)', color: '#fff', border: 'none',
+        <button onClick={onContinue} disabled={disabled} className="rr-btn" style={{
+          background: disabled ? 'rgba(124,58,237,0.45)' : 'linear-gradient(135deg,#7c3aed,#4f46e5)', color: '#fff', border: 'none',
           padding: '11px 28px', borderRadius: '9px', fontSize: '13px',
-          fontWeight: '700', cursor: 'pointer',
+          fontWeight: '700', cursor: disabled ? 'not-allowed' : 'pointer',
           boxShadow: '0 4px 18px rgba(124,58,237,0.4)'
         }}
         >
-          ⚡ Generate App →
+          {disabled ? '⏳ Starting…' : '⚡ Generate App →'}
         </button>
       </div>
     </div>

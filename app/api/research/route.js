@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { createChatCompletion, GROQ_MODEL } from '@/lib/claude/client'
+import { createChatCompletion, GROQ_MODEL } from '@/lib/ai/client'
 
 export async function POST(request) {
   const supabase = await createClient()
@@ -57,13 +57,17 @@ Be specific and practical. No generic advice.`
 
     const readable = new ReadableStream({
       async start(controller) {
-        for await (const chunk of stream) {
-          const text = chunk.choices[0]?.delta?.content || ''
-          if (text) {
-            controller.enqueue(new TextEncoder().encode(text))
+        try {
+          for await (const chunk of stream) {
+            const text = chunk.choices[0]?.delta?.content || ''
+            if (text) {
+              controller.enqueue(new TextEncoder().encode(text))
+            }
           }
+          controller.close()
+        } catch (streamErr) {
+          controller.error(streamErr)
         }
-        controller.close()
       }
     })
 

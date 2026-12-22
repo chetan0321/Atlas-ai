@@ -3,19 +3,6 @@
 import { useState } from 'react'
 import { nanoid } from 'nanoid'
 
-/* ── Dark theme color tokens ── */
-const C = {
-  bg:        '#0d0d18',
-  card:      '#15151f',
-  cardHover: '#1c1c2e',
-  border:    'rgba(255,255,255,0.08)',
-  borderFoc: 'rgba(139,92,246,0.5)',
-  text:      '#fff',
-  muted:     'rgba(255,255,255,0.4)',
-  subtle:    'rgba(255,255,255,0.2)',
-  input:     'rgba(255,255,255,0.05)',
-}
-
 const SECTION_CONFIG = {
   pages: {
     label: 'Pages', icon: '📄',
@@ -97,7 +84,7 @@ export default function BlueprintEditor({ blueprint, onApprove }) {
     setData(prev => {
       const updated = { ...prev }
       updated.dbTables = updated.dbTables.map((t, tidx) =>
-        tidx !== ti ? t : { ...t, fields: t.fields.map((f, fidx) => fidx === fi ? { ...f, [key]: value } : f) }
+        tidx !== ti ? t : { ...t, fields: (t.fields || []).map((f, fidx) => fidx === fi ? { ...f, [key]: value } : f) }
       )
       return updated
     })
@@ -105,13 +92,13 @@ export default function BlueprintEditor({ blueprint, onApprove }) {
   function addDbField(ti) {
     setData(prev => ({
       ...prev,
-      dbTables: prev.dbTables.map((t, tidx) => tidx === ti ? { ...t, fields: [...t.fields, { name: 'new_field', type: 'text' }] } : t)
+      dbTables: prev.dbTables.map((t, tidx) => tidx === ti ? { ...t, fields: [...(t.fields || []), { name: 'new_field', type: 'text' }] } : t)
     }))
   }
   function deleteDbField(ti, fi) {
     setData(prev => ({
       ...prev,
-      dbTables: prev.dbTables.map((t, tidx) => tidx === ti ? { ...t, fields: t.fields.filter((_, fidx) => fidx !== fi) } : t)
+      dbTables: prev.dbTables.map((t, tidx) => tidx === ti ? { ...t, fields: (t.fields || []).filter((_, fidx) => fidx !== fi) } : t)
     }))
   }
 
@@ -290,7 +277,7 @@ export default function BlueprintEditor({ blueprint, onApprove }) {
               <Field label="Table name" value={table.name} onChange={v => updateField('dbTables', ti, 'name', v)} mono />
               <div style={{ marginTop: '10px' }}>
                 <div style={{ fontSize: '10px', color: 'rgba(255,255,255,0.3)', fontWeight: '600', marginBottom: '6px', letterSpacing: '0.06em' }}>FIELDS</div>
-                {table.fields.map((field, fi) => (
+                {(table.fields || []).map((field, fi) => (
                   <div key={fi} style={{ display: 'flex', gap: '6px', alignItems: 'center', marginBottom: '5px' }}>
                     <input value={field.name} onChange={e => updateDbField(ti, fi, 'name', e.target.value)}
                       className="bp-input"

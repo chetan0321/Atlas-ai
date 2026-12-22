@@ -13,6 +13,7 @@ import { getLayoutedElements } from '@/lib/intentgraph/layout'
 
 // ✅ Defined outside component — prevents React Flow warning #002
 const nodeTypes = { custom: CustomNode }
+const edgeTypes = {}
 
 // ✅ Defined outside component — stable reference, no re-creation on render
 const miniMapNodeColor = (n) => {
@@ -99,6 +100,7 @@ function GraphInner({ blueprint, onConfirm }) {
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
             nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
             fitView
           >
             <Background color="rgba(255,255,255,0.06)" gap={20} />

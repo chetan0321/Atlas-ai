@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { NextResponse } from 'next/server'
-import { createChatCompletion, GROQ_MODEL } from '@/lib/claude/client'
+import { createChatCompletion, GROQ_MODEL } from '@/lib/ai/client'
 
 export const maxDuration = 60
 
@@ -11,22 +11,50 @@ function parseJSON(raw, fallback) {
 }
 
 export async function POST(request) {
+  let runId
+  let verifiedOwner = false
+
   try {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-    const { runId } = await request.json()
+    const body = await request.json()
+    runId = body?.runId
+    if (!runId) return NextResponse.json({ error: 'Missing runId' }, { status: 400 })
+
     const admin = createAdminClient()
 
-    const { data: run } = await admin.from('generation_runs').select('*, projects(user_id)').eq('id', runId).single()
-    if (!run || run.projects.user_id !== user.id) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    const { data: run } = await admin
+      .from('generation_runs')
+      .select('*, projects(user_id)')
+      .eq('id', runId)
+      .single()
+    if (!run || run.projects?.user_id !== user.id) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    }
+    verifiedOwner = true
 
-    const { data: blueprint } = await admin.from('blueprints').select('json').eq('id', run.blueprint_id).single()
-    const { data: existingFiles } = await admin.from('generated_files').select('file_path, content').eq('generation_id', runId)
+    const { data: blueprint } = await admin
+      .from('blueprints')
+      .select('json')
+      .eq('id', run.blueprint_id)
+      .single()
+    if (!blueprint?.json) {
+      return NextResponse.json({ error: 'Blueprint not found' }, { status: 404 })
+    }
+
+    const { data: existingFiles } = await admin
+      .from('generated_files')
+      .select('file_path, content')
+      .eq('generation_id', runId)
 
     // Run coordinator
-    const preview = existingFiles.map(f => `=== ${f.file_path} ===\n${String(f.content).slice(0, 200)}...`).join('\n\n').slice(0, 4000)
+    const fileList = existingFiles || []
+    const preview = fileList
+      .map(f => `=== ${f.file_path} ===\n${String(f.content).slice(0, 200)}...`)
+      .join('\n\n')
+      .slice(0, 4000)
 
     const r = await createChatCompletion({
       model: GROQ_MODEL,
@@ -38,7 +66,7 @@ export async function POST(request) {
     })
 
     const result = parseJSON(r.choices[0].message.content, { fixes: {}, summary: 'Code generation complete.' })
-    
+
     // Save fixes
     const fixRows = Object.entries(result.fixes || {}).map(([filePath, content]) => ({
       project_id:    run.project_id,
@@ -49,35 +77,63 @@ export async function POST(request) {
     }))
 
     if (fixRows.length > 0) {
-      await admin.from('generated_files').insert(fixRows)
+      const { error: insertErr } = await admin.from('generated_files').insert(fixRows)
+      if (insertErr) throw insertErr
     }
 
-    const totalTokens = (existingFiles?.length || 0) + fixRows.length
+    const totalFiles = fileList.length + fixRows.length
+
+    // Re-read latest agent_statuses and reconcile completed active agents
+    const { data: latestRun } = await admin
+      .from('generation_runs')
+      .select('agent_statuses')
+      .eq('id', run.id)
+      .single()
+
+    const tier = run.tier || 1
+    const reconciledStatuses = {
+      ...(latestRun?.agent_statuses || run.agent_statuses || {}),
+      frontend: 'done',
+      backend: tier > 1 ? 'done' : 'skipped',
+      schema: tier > 1 ? 'done' : 'skipped',
+      security: tier > 1 ? 'done' : 'skipped',
+      test: 'done',
+      coordinator: 'done',
+    }
 
     // Mark complete
-    await admin.from('generation_runs').update({
+    const { error: updateErr } = await admin.from('generation_runs').update({
       status: 'completed',
       completed_at: new Date().toISOString(),
-      total_tokens_used: totalTokens,
-      agent_statuses: { ...run.agent_statuses, coordinator: 'done' }
+      total_tokens_used: totalFiles,
+      agent_statuses: reconciledStatuses,
     }).eq('id', run.id)
+    if (updateErr) throw updateErr
 
     await admin.from('projects').update({ status: 'generated' }).eq('id', run.project_id)
 
-    return NextResponse.json({ success: true, count: totalTokens })
+    return NextResponse.json({ success: true, count: totalFiles })
 
   } catch (err) {
     console.error('Coordinator error:', err)
-    try {
-      const { runId } = await request.clone().json()
-      if (runId) {
+    if (verifiedOwner && runId) {
+      try {
         const admin = createAdminClient()
+        const { data: latestRun } = await admin
+          .from('generation_runs')
+          .select('agent_statuses')
+          .eq('id', runId)
+          .single()
         await admin.from('generation_runs').update({
           status: 'failed',
-          completed_at: new Date().toISOString()
+          error_message: err.message || 'Coordinator failed',
+          completed_at: new Date().toISOString(),
+          agent_statuses: { ...(latestRun?.agent_statuses || {}), coordinator: 'error' },
         }).eq('id', runId)
+      } catch (statusErr) {
+        console.error('Failed to persist coordinator error status:', statusErr)
       }
-    } catch {}
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    }
+    return NextResponse.json({ error: err.message || 'Coordinator failed' }, { status: 500 })
   }
 }

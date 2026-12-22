@@ -2,6 +2,9 @@
 const nextConfig = {
   reactCompiler: true,
 
+  // Allow LAN dev access (e.g. http://192.168.0.103:3000) without blocking /_next dev resources
+  allowedDevOrigins: ['192.168.0.103'],
+
   // Turbopack config
   turbopack: {
     root: import.meta.dirname,
@@ -22,18 +25,10 @@ const nextConfig = {
       {
         source: '/(.*)',
         headers: [
-          // Allow browser to cache static assets aggressively
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'X-Frame-Options',        value: 'DENY' },
           // Hint browser to prefetch DNS for external deps
           { key: 'Link', value: '<https://fonts.googleapis.com>; rel=preconnect' },
-        ],
-      },
-      {
-        // Cache Next.js static chunks for 1 year
-        source: '/_next/static/(.*)',
-        headers: [
-          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
         ],
       },
     ]

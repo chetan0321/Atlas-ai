@@ -11,6 +11,9 @@ export async function POST(request) {
     }
 
     const { description, blueprint } = await request.json()
+    if (!blueprint?.projectName) {
+      return NextResponse.json({ error: 'Valid blueprint with projectName is required' }, { status: 400 })
+    }
 
     // 1. Create the project
     const { data: project, error: projectError } = await supabase

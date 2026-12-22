@@ -60,7 +60,7 @@ export default function ForgotPasswordPage() {
               Reset your password
             </h1>
             <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: '14px', textAlign: 'center', marginBottom: '28px' }}>
-              Enter your email and we'll send you a reset link
+              Enter your email and we&apos;ll send you a reset link
             </p>
 
             {error && (

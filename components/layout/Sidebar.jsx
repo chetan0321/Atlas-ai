@@ -49,11 +49,13 @@ function Spinner({ size = 14 }) {
 function SidebarInner() {
   const [projects, setProjects] = useState([])
   const [user, setUser] = useState(null)
-  const [navigatingTo, setNavigatingTo] = useState(null) // track which link is loading
+  const [navState, setNavState] = useState(null) // { key, fromRoute }
   const supabase = useMemo(() => createClient(), [])
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const activeProjectId = searchParams.get('id')
+  const currentRoute = `${pathname}?id=${activeProjectId || ''}`
+  const navigatingTo = navState && navState.fromRoute === currentRoute ? navState.key : null
   const router = useRouter()
 
   useEffect(() => {
@@ -75,13 +77,8 @@ function SidebarInner() {
     return () => supabase.removeChannel(channel)
   }, [supabase])
 
-  // Clear loading when route changes
-  useEffect(() => {
-    setNavigatingTo(null)
-  }, [pathname, activeProjectId])
-
   const navigate = useCallback((href, key) => {
-    setNavigatingTo(key)
+    setNavState({ key, fromRoute: currentRoute })
     // For /build (new project): if already on the build page, router.push('/build') is a same-route
     // update and won't remount. Force a true navigation via window.location to guarantee fresh state.
     if (href === '/build' && pathname.startsWith('/build')) {
@@ -89,7 +86,7 @@ function SidebarInner() {
     } else {
       router.push(href)
     }
-  }, [router, pathname])
+  }, [router, pathname, currentRoute])
 
   // Prefetch key routes for instant navigation
   useEffect(() => {
@@ -98,7 +95,7 @@ function SidebarInner() {
   }, [router])
 
   async function handleSignOut() {
-    setNavigatingTo('signout')
+    setNavState({ key: 'signout', fromRoute: currentRoute })
     await supabase.auth.signOut()
     router.push('/login')
   }

@@ -37,15 +37,15 @@ export default function LandingPage() {
           }}>
             Sign in
           </Link>
-          <Link href="#how" style={{
+          <Link href="#features" style={{
             fontSize: '14px', color: 'rgba(255,255,255,0.75)', textDecoration: 'none',
             padding: '7px 16px', borderRadius: '8px',
             border: '1px solid rgba(255,255,255,0.12)'
           }}>
-            Docs
+            Features
           </Link>
           <Link href="/signup" style={{
-            fontSize: '14px', fontWeight: '600', color: '#fff',
+            fontSize: '14px', fontWeight: '600',
             textDecoration: 'none', padding: '7px 20px',
             background: '#fff', color: '#000',
             borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '6px'
@@ -100,13 +100,7 @@ export default function LandingPage() {
             textDecoration: 'none', border: '1px solid rgba(255,255,255,0.12)',
             display: 'flex', alignItems: 'center', gap: '8px'
           }}>
-            <span style={{
-              width: '22px', height: '22px', borderRadius: '50%',
-              border: '1.5px solid rgba(255,255,255,0.3)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: '10px'
-            }}>▶</span>
-            Watch demo
+            See how it works ↓
           </Link>
         </div>
       </div>
@@ -140,7 +134,7 @@ export default function LandingPage() {
         </div>
 
         {/* Feature pills */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'center', marginTop: '36px' }}>
+        <div id="features" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'center', marginTop: '36px' }}>
           {[
             { icon: '🔮', label: 'Research before building', color: 'rgba(139,92,246,0.18)', border: 'rgba(139,92,246,0.4)', text: '#c4b5fd' },
             { icon: '🕸️', label: 'Visual Intent Graph', color: 'rgba(59,130,246,0.15)', border: 'rgba(59,130,246,0.35)', text: '#93c5fd' },
@@ -187,12 +181,12 @@ export default function LandingPage() {
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
           <AtlasLogo size={16} showText={false} />
-          <span style={{ fontSize: '13px', color: 'rgba(255,255,255,0.4)' }}>© 2024 Atlas.AI Inc.</span>
+          <span style={{ fontSize: '13px', color: 'rgba(255,255,255,0.4)' }}>© 2026 Atlas.AI Inc.</span>
         </div>
         <div style={{ display: 'flex', gap: '24px' }}>
-          {['Terms', 'Privacy', 'Contact'].map(l => (
-            <span key={l} style={{ fontSize: '13px', color: 'rgba(255,255,255,0.3)', cursor: 'pointer' }}>{l}</span>
-          ))}
+          <Link href="#how" style={{ fontSize: '13px', color: 'rgba(255,255,255,0.4)', textDecoration: 'none' }}>How it works</Link>
+          <Link href="/login" style={{ fontSize: '13px', color: 'rgba(255,255,255,0.4)', textDecoration: 'none' }}>Sign in</Link>
+          <Link href="/signup" style={{ fontSize: '13px', color: 'rgba(255,255,255,0.4)', textDecoration: 'none' }}>Get started</Link>
         </div>
       </div>
 

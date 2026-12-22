@@ -11,12 +11,28 @@ export async function POST(request) {
     const body = await request.json()
     const { action, projectId, description, research, blueprint, riskReport, blueprintId } = body
 
+    // Helper to verify the authenticated user owns a project
+    async function verifyProjectOwnership(id) {
+      if (!id) return null
+      const { data: project } = await supabase
+        .from('projects')
+        .select('id, user_id')
+        .eq('id', id)
+        .single()
+      if (!project || project.user_id !== user.id) return null
+      return project
+    }
+
     // ── Save research stage ──
     if (action === 'research') {
+      if (!description) return NextResponse.json({ error: 'Description is required' }, { status: 400 })
       if (projectId) {
-        await supabase.from('projects').update({
+        const project = await verifyProjectOwnership(projectId)
+        if (!project) return NextResponse.json({ error: 'Project not found' }, { status: 404 })
+        const { error } = await supabase.from('projects').update({
           description, research_brief: research, current_step: 'research'
-        }).eq('id', projectId)
+        }).eq('id', projectId).eq('user_id', user.id)
+        if (error) throw error
         return NextResponse.json({ projectId })
       } else {
         const { data, error } = await supabase.from('projects').insert({
@@ -34,11 +50,15 @@ export async function POST(request) {
 
     // ── Save blueprint stage ──
     if (action === 'blueprint') {
-      await supabase.from('projects').update({
+      const project = await verifyProjectOwnership(projectId)
+      if (!project) return NextResponse.json({ error: 'Project not found' }, { status: 404 })
+
+      const { error: projErr } = await supabase.from('projects').update({
         name: blueprint.projectName,
         tier: blueprint.tier,
         current_step: 'blueprint'
-      }).eq('id', projectId)
+      }).eq('id', projectId).eq('user_id', user.id)
+      if (projErr) throw projErr
 
       const { data: existing } = await supabase
         .from('blueprints')
@@ -48,7 +68,8 @@ export async function POST(request) {
         .maybeSingle()
 
       if (existing) {
-        await supabase.from('blueprints').update({ json: blueprint }).eq('id', existing.id)
+        const { error } = await supabase.from('blueprints').update({ json: blueprint }).eq('id', existing.id)
+        if (error) throw error
         return NextResponse.json({ blueprintId: existing.id })
       } else {
         const { data, error } = await supabase.from('blueprints').insert({
@@ -61,10 +82,26 @@ export async function POST(request) {
 
     // ── Save risk stage ──
     if (action === 'risk') {
-      // Update project step AND status so dashboard shows the Risk badge
-      await supabase.from('projects').update({ current_step: 'risk', status: 'risk' }).eq('id', projectId)
+      const project = await verifyProjectOwnership(projectId)
+      if (!project) return NextResponse.json({ error: 'Project not found' }, { status: 404 })
 
-      // Use admin client to bypass RLS on risk_reports table
+      const { data: bp } = await supabase
+        .from('blueprints')
+        .select('id')
+        .eq('id', blueprintId)
+        .eq('project_id', projectId)
+        .maybeSingle()
+      if (!bp) return NextResponse.json({ error: 'Blueprint not found' }, { status: 404 })
+
+      // Update project step AND status so dashboard shows the Risk badge
+      const { error: projErr } = await supabase
+        .from('projects')
+        .update({ current_step: 'risk', status: 'risk' })
+        .eq('id', projectId)
+        .eq('user_id', user.id)
+      if (projErr) throw projErr
+
+      // Use admin client to bypass RLS on risk_reports table (ownership verified above)
       const admin = createAdminClient()
 
       const { data: existing } = await admin
@@ -88,13 +125,18 @@ export async function POST(request) {
 
     // ── Finalize (Save to Dashboard) ──
     if (action === 'finalize') {
-      await supabase.from('blueprints').update({
-        approved: true, approved_at: new Date().toISOString()
-      }).eq('id', blueprintId)
+      const project = await verifyProjectOwnership(projectId)
+      if (!project) return NextResponse.json({ error: 'Project not found' }, { status: 404 })
 
-      await supabase.from('projects').update({
+      const { error: bpErr } = await supabase.from('blueprints').update({
+        approved: true, approved_at: new Date().toISOString()
+      }).eq('id', blueprintId).eq('project_id', projectId)
+      if (bpErr) throw bpErr
+
+      const { error: projErr } = await supabase.from('projects').update({
         status: 'blueprint', current_step: 'saved'
-      }).eq('id', projectId)
+      }).eq('id', projectId).eq('user_id', user.id)
+      if (projErr) throw projErr
 
       return NextResponse.json({ success: true })
     }

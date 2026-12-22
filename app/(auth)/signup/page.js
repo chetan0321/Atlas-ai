@@ -65,6 +65,15 @@ export default function SignupPage() {
     }
   }
 
+  async function handleOAuth(provider) {
+    setError('')
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider,
+      options: { redirectTo: `${window.location.origin}/auth/callback` },
+    })
+    if (error) setError(error.message)
+  }
+
   const inputStyle = {
     width: '100%', padding: '11px 14px', fontSize: '14px',
     background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)',
@@ -189,7 +198,7 @@ export default function SignupPage() {
           <p style={{ fontSize: '11px', color: 'rgba(255,255,255,0.28)', marginTop: '4px' }}>Must be at least 8 characters</p>
         </div>
 
-        <button onClick={handleSignup} disabled={loading} className="auth-btn-primary" style={{
+        <button type="button" onClick={handleSignup} disabled={loading} className="auth-btn-primary" style={{
           width: '100%', background: loading ? 'rgba(255,255,255,0.2)' : '#fff',
           color: '#000', border: 'none', padding: '12px', fontSize: '15px', fontWeight: '700',
           borderRadius: '9px', cursor: loading ? 'not-allowed' : 'pointer', marginBottom: '20px', marginTop: '6px',
@@ -210,9 +219,7 @@ export default function SignupPage() {
             { label: 'Google', icon: <GoogleIcon />, provider: 'google' },
             { label: 'GitHub', icon: <GitHubIcon />, provider: 'github' }
           ].map(p => (
-            <button key={p.provider} className="auth-btn-social" onClick={async () => {
-              await supabase.auth.signInWithOAuth({ provider: p.provider, options: { redirectTo: `${window.location.origin}/auth/callback` } })
-            }} style={{
+            <button type="button" key={p.provider} className="auth-btn-social" onClick={() => handleOAuth(p.provider)} style={{
               background: 'transparent', border: '1px solid rgba(255,255,255,0.14)',
               borderRadius: '8px', padding: '10px 12px', color: '#fff', fontSize: '13px',
               fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px'

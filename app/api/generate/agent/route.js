@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { NextResponse } from 'next/server'
-import { createChatCompletion, GROQ_MODEL } from '@/lib/claude/client'
+import { createChatCompletion, GROQ_MODEL } from '@/lib/ai/client'
 
 export const maxDuration = 60 // Vercel hobby max
 
@@ -74,24 +74,51 @@ async function runAgent(agentName, blueprint, tier) {
   return {}
 }
 
+const VALID_AGENTS = new Set(['frontend', 'backend', 'schema', 'security', 'test'])
+
 export async function POST(request) {
+  let runId
+  let agent
+  let verifiedOwner = false
+
   try {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-    const { runId, agent } = await request.json()
+    const body = await request.json()
+    runId = body?.runId
+    agent = body?.agent
+
+    if (!runId || !agent || !VALID_AGENTS.has(agent)) {
+      return NextResponse.json({ error: 'Invalid runId or agent' }, { status: 400 })
+    }
+
     const admin = createAdminClient()
 
-    // Get run and blueprint
-    const { data: run } = await admin.from('generation_runs').select('*, projects(user_id)').eq('id', runId).single()
-    if (!run || run.projects.user_id !== user.id) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    // Get run and verify ownership
+    const { data: run } = await admin
+      .from('generation_runs')
+      .select('*, projects(user_id)')
+      .eq('id', runId)
+      .single()
+    if (!run || run.projects?.user_id !== user.id) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    }
+    verifiedOwner = true
 
-    const { data: blueprint } = await admin.from('blueprints').select('json').eq('id', run.blueprint_id).single()
+    const { data: blueprint } = await admin
+      .from('blueprints')
+      .select('json')
+      .eq('id', run.blueprint_id)
+      .single()
+    if (!blueprint?.json) {
+      return NextResponse.json({ error: 'Blueprint not found' }, { status: 404 })
+    }
 
     // Execute agent
     const files = await runAgent(agent, blueprint.json, run.tier)
-    
+
     // Save generated files to DB
     const fileRows = Object.entries(files).map(([filePath, content]) => ({
       project_id:    run.project_id,
@@ -102,31 +129,46 @@ export async function POST(request) {
     }))
 
     if (fileRows.length > 0) {
-      await admin.from('generated_files').insert(fileRows)
+      const { error: insertErr } = await admin.from('generated_files').insert(fileRows)
+      if (insertErr) throw insertErr
     }
 
-    // Update agent status in generation_runs
-    const newStatuses = { ...run.agent_statuses, [agent]: 'done' }
-    await admin.from('generation_runs').update({ agent_statuses: newStatuses }).eq('id', runId)
+    // Re-read latest agent_statuses right before updating to minimize parallel overwrite races
+    const { data: latestRun } = await admin
+      .from('generation_runs')
+      .select('agent_statuses')
+      .eq('id', runId)
+      .single()
+    const newStatuses = { ...(latestRun?.agent_statuses || run.agent_statuses || {}), [agent]: 'done' }
+    const { error: updateErr } = await admin
+      .from('generation_runs')
+      .update({ agent_statuses: newStatuses })
+      .eq('id', runId)
+    if (updateErr) throw updateErr
 
     return NextResponse.json({ success: true, agent, count: fileRows.length, agentStatuses: newStatuses })
   } catch (err) {
-    console.error(`Agent ${request.body?.agent} error:`, err)
-    
-    // Update status to error
-    try {
-      const { runId, agent } = await request.clone().json()
-      if (runId && agent) {
+    console.error(`Agent ${agent || 'unknown'} error:`, err)
+
+    // Update status to error only for a verified run
+    if (verifiedOwner && runId && agent) {
+      try {
         const admin = createAdminClient()
-        const { data: run } = await admin.from('generation_runs').select('agent_statuses').eq('id', runId).single()
-        if (run) {
+        const { data: latestRun } = await admin
+          .from('generation_runs')
+          .select('agent_statuses')
+          .eq('id', runId)
+          .single()
+        if (latestRun) {
           await admin.from('generation_runs').update({
-            agent_statuses: { ...run.agent_statuses, [agent]: 'error' }
+            agent_statuses: { ...(latestRun.agent_statuses || {}), [agent]: 'error' }
           }).eq('id', runId)
         }
+      } catch (statusErr) {
+        console.error(`Failed to persist error status for ${agent}:`, statusErr)
       }
-    } catch {}
+    }
 
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    return NextResponse.json({ error: err.message || 'Agent generation failed' }, { status: 500 })
   }
 }

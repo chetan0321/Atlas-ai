@@ -16,7 +16,7 @@ export async function POST(request) {
     if (!project) return NextResponse.json({ error: 'Project not found' }, { status: 404 })
 
     const { data: blueprint } = await supabase
-      .from('blueprints').select('*').eq('id', blueprintId).single()
+      .from('blueprints').select('*').eq('id', blueprintId).eq('project_id', projectId).single()
     if (!blueprint) return NextResponse.json({ error: 'Blueprint not found' }, { status: 404 })
 
     const blueprintJson = blueprint.json

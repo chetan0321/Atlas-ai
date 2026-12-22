@@ -1,16 +1,7 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
-
-const statusColors = {
-  draft: '#6b7280',
-  blueprint: '#3b82f6',
-  risk: '#f59e0b',
-  generated: '#22c55e',
-  deployed: '#10b981',
-  saved: '#10b981'
-}
 
 const statusBadge = {
   draft:     { label: 'Draft',     bg: 'rgba(107,114,128,0.15)', color: '#9ca3af',  border: 'rgba(107,114,128,0.25)' },
@@ -18,7 +9,7 @@ const statusBadge = {
   risk:      { label: '🛡️ Risk',   bg: 'rgba(245,158,11,0.15)', color: '#fbbf24',  border: 'rgba(245,158,11,0.3)' },
   generated: { label: 'Generated', bg: 'rgba(34,197,94,0.15)',   color: '#4ade80',  border: 'rgba(34,197,94,0.25)' },
   deployed:  { label: '🟢 Live',   bg: 'rgba(16,185,129,0.15)', color: '#34d399',  border: 'rgba(16,185,129,0.3)' },
-  saved:     { label: '🟢 Live',   bg: 'rgba(16,185,129,0.15)', color: '#34d399',  border: 'rgba(16,185,129,0.3)' },
+  saved:     { label: 'Saved',     bg: 'rgba(16,185,129,0.12)', color: '#6ee7b7',  border: 'rgba(16,185,129,0.25)' },
 }
 
 function timeAgo(dateStr) {
@@ -75,22 +66,6 @@ function ProjectThumbnail({ name, status }) {
   )
 }
 
-// Skeleton card for loading state
-function SkeletonCard() {
-  return (
-    <div style={{
-      background: '#15151f', border: '1px solid rgba(255,255,255,0.06)',
-      borderRadius: '12px', overflow: 'hidden'
-    }}>
-      <div style={{ height: '140px', background: 'rgba(255,255,255,0.04)', animation: 'dash-pulse 1.5s ease-in-out infinite' }} />
-      <div style={{ padding: '14px 16px 16px' }}>
-        <div style={{ height: '14px', width: '60%', background: 'rgba(255,255,255,0.06)', borderRadius: '6px', marginBottom: '8px', animation: 'dash-pulse 1.5s ease-in-out infinite' }} />
-        <div style={{ height: '11px', width: '40%', background: 'rgba(255,255,255,0.04)', borderRadius: '6px', animation: 'dash-pulse 1.5s ease-in-out 0.2s infinite' }} />
-      </div>
-    </div>
-  )
-}
-
 function BellIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
@@ -110,9 +85,7 @@ function SearchIcon() {
 export default function DashboardClient({ projects, displayName, userEmail, deployed, inProgress }) {
   const [search, setSearch] = useState('')
   const [hoveredCard, setHoveredCard] = useState(null)
-  const [mounted, setMounted] = useState(false)
-
-  useEffect(() => { setMounted(true) }, [])
+  const [showNotifications, setShowNotifications] = useState(false)
 
   const filtered = projects.filter(p =>
     p.name?.toLowerCase().includes(search.toLowerCase()) ||
@@ -156,10 +129,27 @@ export default function DashboardClient({ projects, displayName, userEmail, depl
             <span style={{ color: 'rgba(255,255,255,0.2)' }}>/</span>
             <span style={{ color: 'rgba(255,255,255,0.85)', fontWeight: '500' }}>Dashboard</span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <button className="dash-bell" style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.4)', cursor: 'pointer', padding: '6px', display: 'flex', transition: 'color 0.15s' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', position: 'relative' }}>
+            <button
+              type="button"
+              aria-label="Notifications"
+              onClick={() => setShowNotifications(v => !v)}
+              className="dash-bell"
+              style={{ background: 'none', border: 'none', color: showNotifications ? '#fff' : 'rgba(255,255,255,0.4)', cursor: 'pointer', padding: '6px', display: 'flex', transition: 'color 0.15s' }}
+            >
               <BellIcon />
             </button>
+            {showNotifications && (
+              <div style={{
+                position: 'absolute', top: '42px', right: '212px', width: '240px',
+                background: '#18181f', border: '1px solid rgba(255,255,255,0.12)',
+                borderRadius: '10px', padding: '14px 16px', zIndex: 20,
+                boxShadow: '0 10px 30px rgba(0,0,0,0.45)',
+              }}>
+                <div style={{ fontSize: '12px', fontWeight: '700', color: '#fff', marginBottom: '4px' }}>Notifications</div>
+                <div style={{ fontSize: '12px', color: 'rgba(255,255,255,0.45)' }}>You&apos;re all caught up — no new notifications.</div>
+              </div>
+            )}
             <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
               <div style={{ position: 'absolute', left: '10px', color: 'rgba(255,255,255,0.3)', pointerEvents: 'none' }}>
                 <SearchIcon />
@@ -189,7 +179,7 @@ export default function DashboardClient({ projects, displayName, userEmail, depl
               Welcome back, <span style={{ background: 'linear-gradient(135deg,#a78bfa,#818cf8)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>{displayName}</span>
             </h1>
             <p style={{ color: 'rgba(255,255,255,0.38)', fontSize: '14px' }}>
-              Here's what you've been building
+              Here&apos;s what you&apos;ve been building
             </p>
           </div>
 
@@ -197,7 +187,7 @@ export default function DashboardClient({ projects, displayName, userEmail, depl
           <div className="dash-stats" style={{ display: 'flex', gap: '10px', marginBottom: '36px', flexWrap: 'wrap' }}>
             {[
               { label: 'Total projects', value: projects.length, icon: '📁' },
-              { label: 'Live',           value: deployed, icon: '🟢' },
+              { label: 'Ready / Live',   value: deployed, icon: '🟢' },
               { label: 'In progress',    value: inProgress, icon: '⚙️' }
             ].map((s, i) => (
               <div key={s.label} className="dash-stat-pill" style={{

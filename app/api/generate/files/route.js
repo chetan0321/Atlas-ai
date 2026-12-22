@@ -15,8 +15,18 @@ export async function GET(request) {
       return NextResponse.json({ error: 'Missing runId' }, { status: 400 })
     }
 
-    // Use admin client to bypass RLS on generated_files
+    // Use admin client to bypass RLS on generated_files, after verifying ownership
     const admin = createAdminClient()
+    const { data: run } = await admin
+      .from('generation_runs')
+      .select('id, projects!inner(user_id)')
+      .eq('id', generationRunId)
+      .single()
+
+    if (!run || run.projects?.user_id !== user.id) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    }
+
     const { data: files, error } = await admin
       .from('generated_files')
       .select('file_path, content, agent')

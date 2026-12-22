@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { createChatCompletion, GROQ_MODEL } from '@/lib/claude/client'
+import { createChatCompletion, GROQ_MODEL } from '@/lib/ai/client'
 
 export async function POST(request) {
   const supabase = await createClient()
@@ -11,6 +11,9 @@ export async function POST(request) {
 
   try {
     const { description, research } = await request.json()
+    if (!description) {
+      return NextResponse.json({ error: 'Description is required' }, { status: 400 })
+    }
 
     const response = await createChatCompletion({
       model: GROQ_MODEL,

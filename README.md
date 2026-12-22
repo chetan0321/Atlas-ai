@@ -1,22 +1,14 @@
-# Atlas.AI 🌍
- 
-> An AI-powered full-stack web application builder — from idea to deployed app in minutes. 
+# Atlas.AI
 
-Atlas.AI is not just another AI code generator. It **researches your idea first**, builds a **visual plan you can edit**, then generates production-ready code using a **squad of specialized AI agents** — all the way to one-click deployment.
- 
----  
+> An AI-powered full-stack web application builder — from idea to generated code in minutes.
 
-## What Makes Atlas Different
+Atlas.AI researches your idea first, builds a visual blueprint you can edit, runs a pre-build risk audit, then generates application code using a squad of specialized AI agents.
 
-| Feature | Atlas.AI | Bolt.new | v0.dev | Lovable |
-|---|---|---|---|---|
-| Research phase before building | ✅ | ❌ | ❌ | ❌ |
-| Visual Intent Graph spec editor | ✅ | ❌ | ❌ | ❌ |
-| Pre-build Risk Radar | ✅ | ❌ | ❌ | ❌ |
-| Multi-agent parallel code generation | ✅ | ❌ | ❌ | ❌ |
-| Complexity tiers (Basic → Pro) | ✅ | ❌ | ❌ | ❌ |
-| Forkable App DNA blueprints | ✅ | ❌ | ❌ | ❌ |
-| AI usability simulation testing | ✅ | ❌ | ❌ | ❌ |
+---
+
+## Live App
+
+- **Production:** [https://atlas-ai-inky.vercel.app](https://atlas-ai-inky.vercel.app)
 
 ---
 
@@ -25,91 +17,61 @@ Atlas.AI is not just another AI code generator. It **researches your idea first*
 ```
 User describes idea
        ↓
-Atlas researches competitors, features, tech stack
+Atlas streams a structured Research Brief (competitors, MVP features, stack, pitfalls)
        ↓
-Blueprint generated (pages, features, API routes, DB tables)
+Blueprint generated (pages, features, API routes, DB tables, complexity tier)
        ↓
-User edits the plan visually (Intent Graph)
+User edits the plan (Blueprint Editor + visual Intent Graph)
        ↓
-Risk Radar flags security, cost, compliance issues
+Risk Radar flags security, cost, compliance, and accessibility issues
        ↓
-5 AI agents generate code in parallel (Frontend, Backend, Schema, Security, Tests)
+Multi-Agent Build Squad runs parallel agents (Frontend, Backend, Schema, Security, Tests)
        ↓
-Coordinator agent reconciles all outputs
+Coordinator reviews and reconciles generated files
        ↓
-One-click deploy to Vercel + GitHub
-       ↓
-AI personas simulate real users and report UX issues
+Inspect generated code in FileViewer or download as a ZIP bundle
 ```
 
 ---
 
 ## Features
 
-### ✅ Built So Far
-- **Research Engine** — AI researches your idea: competitors, features, tech stack, pitfalls, build time estimate
-- **Project Foundation** — Next.js 14 app with Supabase auth + database fully connected
-- **Database Schema** — All tables created: projects, blueprints, risk reports, generated files, deployments, simulations
+### Built on `main`
+- **Authentication Flow** — Dark-themed email/password login, signup, forgot-password, reset-password (with password visibility toggles), plus Google/GitHub OAuth via Supabase SSR
+- **Research Engine** — Streams a structured product/technical research brief using Groq (`qwen/qwen3.8-27b`) with API key rotation
+- **Blueprint Generator & Editor** — Generates structured JSON plans (pages, features, API routes, DB tables, tier 1–3) with inline editing
+- **Intent Graph** — Interactive ReactFlow + Dagre visual graph view of pages, features, and tables
+- **Risk Radar** — Pre-build security, cost, compliance, and accessibility audit with dismissible findings
+- **Multi-Agent Build Squad** — Parallel serverless generation routes (`/api/generate/init`, `/api/generate/agent`, `/api/generate/coordinator`, `/api/generate/files`) built for Vercel's 60s function timeout
+- **Code Inspection & ZIP Download** — Browse generated files by agent and export a bundled ZIP project
+- **Dashboard & Sidebar** — Real-time Supabase project sidebar, search, status badges, and project resume flow
 
-### 🔨 In Progress
-- **Blueprint Generator** — Structured JSON plan (pages, features, API routes, DB tables) that users can edit
-- **Blueprint Editor UI** — Add, edit, delete items from the plan before building
-
-### 📋 Planned
-- **Intent Graph** — Visual node-based spec editor using ReactFlow
-- **Risk Radar** — Pre-build security, cost, compliance, accessibility audit
-- **App DNA** — Forkable public blueprints marketplace
-- **Multi-Agent Build Squad** — 5 parallel AI agents generating frontend, backend, schema, security, tests
-- **Complexity Dial** — Visual tier slider (Basic → Standard → Pro) with live diff
-- **One-Click Deploy** — GitHub repo creation + Vercel deployment pipeline
+### Planned / Roadmap
+- **App DNA Marketplace (`/dna`)** — Forkable public blueprints
 - **Atlas Studio** — Split-screen Monaco editor + live preview + AI chat
-- **Live User Simulation** — AI personas test your deployed app with Playwright
+- **One-Click Deploy** — Automated GitHub repo creation + Vercel deployment
+- **Live User Simulation** — AI personas testing deployed apps with Playwright
+- **Stripe Billing & Resend Emails**
 
----
-
-## App Tiers
-
-### Tier 1 — Basic
-Static HTML + CSS + JS. No backend, no database.
-Best for: landing pages, portfolios, simple tools.
-Hosting cost: **$0/month**
-
-### Tier 2 — Standard
-Next.js + Supabase + REST API + user auth + image uploads.
-Best for: SaaS MVPs, internal tools, marketplaces.
-Hosting cost: **~$0–25/month**
-
-### Tier 3 — Pro
-Next.js + tRPC + PostgreSQL + Redis + Stripe + WebSockets + RBAC.
-Best for: production SaaS, enterprise tools.
-Hosting cost: **~$50–200/month**
+*(Experimental template engine work is kept on the `dev` branch.)*
 
 ---
 
 ## Tech Stack
 
-### Atlas Platform (this app)
 | Layer | Technology |
 |---|---|
-| Framework | Next.js 14 (App Router) |
-| Language | JavaScript |
-| Styling | Tailwind CSS |
-| UI Components | Shadcn/ui (Radix) |
-| AI | Groq API (llama-3.3-70b) |
-| Auth + Database | Supabase |
-| Visual Graph Editor | ReactFlow |
-| Code Editor | Monaco Editor |
-| Generation Architecture | Serverless Parallel Agents |
-| Payments | Stripe |
-| Email | Resend |
+| Framework | Next.js 16 (App Router, Turbopack) |
+| Language | JavaScript (React 19) |
+| Styling | Tailwind CSS v4 |
+| UI Components | Shadcn / Radix UI + Lucide Icons |
+| AI | Groq SDK (`qwen/qwen3.8-27b`) with multi-key rotation |
+| Auth + Database | Supabase (`@supabase/ssr`, `@supabase/supabase-js`) |
+| Visual Graph Editor | ReactFlow + Dagre |
+| Export Bundling | JSZip |
 | Deployment | Vercel |
 
-### Generated Apps (what Atlas builds)
-| Tier | Stack |
-|---|---|
-| Tier 1 | HTML + CSS + Vanilla JS |
-| Tier 2 | Next.js + Tailwind + Supabase + Prisma |
-| Tier 3 | Next.js + tRPC + PostgreSQL + Redis + Stripe |
+*(SDKs installed for upcoming roadmap phases: `@monaco-editor/react`, `octokit`, `resend`, `stripe`.)*
 
 ---
 
@@ -117,49 +79,43 @@ Hosting cost: **~$50–200/month**
 
 ### Prerequisites
 - Node.js 20+
-- A Supabase account (free) — [supabase.com](https://supabase.com)
-- A Groq API key (free) — [console.groq.com](https://console.groq.com)
+- A Supabase project ([supabase.com](https://supabase.com))
+- A Groq API key ([console.groq.com](https://console.groq.com))
 
 ### Installation
 
-**1. Clone the repo**
-```bash
-git clone https://github.com/YOUR_USERNAME/atlas-ai.git
-cd atlas-ai
-```
+1. **Clone the repo**
+   ```bash
+   git clone https://github.com/chetan0321/Atlas-ai.git
+   cd Atlas-ai
+   ```
 
-**2. Install dependencies**
-```bash
-npm install
-```
+2. **Install dependencies**
+   ```bash
+   npm install
+   ```
 
-**3. Set up environment variables**
+3. **Configure environment variables**
 
-Copy `.env.example` to `.env.local`:
-```bash
-cp .env.example .env.local
-```
+   Create `.env.local` with your keys:
+   ```env
+   # Groq AI (key rotation supports up to 3 keys)
+   GROQ_API_KEY=gsk_your_key_here
+   GROQ_API_KEY_2=gsk_optional_backup_key
+   GROQ_API_KEY_3=gsk_optional_backup_key
 
-Fill in your keys:
-```env
-# AI (free at console.groq.com)
-GROQ_API_KEY=gsk_your_key_here
+   # Supabase
+   NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=your_anon_key_here
+   SUPABASE_SERVICE_ROLE_KEY=your_service_role_key_here
+   ```
 
-# Supabase (free at supabase.com)
-NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your_anon_key_here
-```
+4. **Run the development server**
+   ```bash
+   npm run dev
+   ```
 
-**4. Set up the database**
-
-Go to your Supabase project → SQL Editor → run the schema from `database/schema.sql`.
-
-**5. Run the development server**
-```bash
-npm run dev
-```
-
-Open [http://localhost:3000](http://localhost:3000).
+   Open [http://localhost:3000](http://localhost:3000).
 
 ---
 
@@ -168,86 +124,39 @@ Open [http://localhost:3000](http://localhost:3000).
 ```
 atlas-ai/
 ├── app/
-│   ├── (auth)/           # Login + signup pages
-│   ├── (app)/            # Authenticated pages (dashboard, projects)
-│   │   ├── dashboard/
-│   │   ├── project/
-│   │   └── dna/
-│   ├── api/              # Backend API routes
-│   │   ├── research/     # ✅ Research engine
-│   │   ├── blueprint/    # 🔨 Blueprint generation
-│   │   ├── risk/         # 📋 Risk Radar
-│   │   ├── generate/     # 📋 Multi-agent code generation
-│   │   └── deploy/       # 📋 Deployment pipeline
+│   ├── (auth)/                  # Login, signup, forgot-password, reset-password
+│   ├── (app)/                   # Authenticated app routes
+│   │   ├── dashboard/           # Project dashboard
+│   │   └── build/               # Research → Blueprint → Risk → Build Squad flow
+│   ├── auth/callback/           # Supabase OAuth callback handler
+│   ├── api/
+│   │   ├── research/            # Streaming research brief endpoint
+│   │   ├── blueprint/generate/  # Blueprint JSON generation
+│   │   ├── risk/                # Risk Radar analysis
+│   │   ├── project/             # create, save, [id] routes
+│   │   └── generate/            # init, agent, coordinator, files routes
 │   ├── layout.js
-│   └── page.js           # ✅ Landing + research UI
+│   └── page.js                  # Public landing page
 ├── components/
-│   ├── ui/               # Shadcn components
-│   ├── blueprint/        # Blueprint editor + Intent Graph
-│   ├── generate/         # Build Squad progress UI
-│   ├── studio/           # Monaco editor + preview
-│   └── deploy/           # Deployment status
+│   ├── blueprint/               # BlueprintEditor, IntentGraph, CustomNode
+│   ├── dashboard/               # DashboardClient
+│   ├── generate/                # BuildSquad, FileViewer
+│   ├── layout/                  # Sidebar
+│   ├── risk/                    # RiskReport
+│   ├── ui/                      # Shadcn UI primitives
+│   └── AtlasLogo.jsx
 ├── lib/
-│   ├── supabase/         # ✅ Supabase clients (browser + server)
-│   └── claude/           # AI client + agent functions
-├── proxy.js              # Route protection middleware
-├── .env.example          # ✅ Environment variable template
-└── .env.local            # ⛔ Never committed (your real keys)
+│   ├── ai/                      # Groq client with key rotation (qwen/qwen3.8-27b)
+│   ├── intentgraph/             # Blueprint ↔ ReactFlow conversion & Dagre layout
+│   ├── supabase/                # Browser, server, and admin Supabase clients
+│   └── zip/                     # JSZip project bundler
+├── proxy.js                     # Route protection & auth redirect proxy
+├── next.config.mjs
+└── package.json
 ```
-
----
-
-## Database Schema
-
-9 tables: `profiles`, `projects`, `blueprints`, `risk_reports`, `generation_runs`, `generated_files`, `app_dna`, `deployments`, `simulation_runs`.
-
-Full schema with RLS policies available in the PRD document.
-
----
-
-## Research Papers
-
-Atlas.AI is being developed alongside academic research contributions:
-
-| # | Paper Title | Target Venue |
-|---|---|---|
-| 1 | Specification-Driven Full-Stack Code Generation Using Tiered Complexity Models | ICSE 2026 / FSE 2026 |
-| 2 | Intent Graphs: A Visual Formalism for Human-AI Collaborative App Specification | CHI 2026 / UIST 2026 |
-| 3 | Multi-Agent Code Synthesis: Decomposing Full-Stack Generation Across Specialized LLM Agents | NeurIPS / ICML 2026 |
-| 4 | Research-Augmented Program Synthesis: Using Web Search to Ground LLM App Generation | EMNLP 2025 / ACL 2026 |
-| 5 | Evaluating AI-Simulated User Testing for Generated Web Applications | CHI 2026 / CSCW 2026 |
-
----
-
-## Roadmap
-
-- [x] Project setup + environment
-- [x] Supabase auth + database
-- [x] Research Engine (AI researches your idea)
-- [ ] Blueprint Generator + Editor
-- [ ] Intent Graph visual editor
-- [ ] Risk Radar
-- [ ] App DNA marketplace
-- [ ] Multi-Agent Build Squad
-- [ ] Complexity Dial
-- [ ] One-click GitHub + Vercel deployment
-- [ ] Atlas Studio (Monaco + live preview)
-- [ ] Live User Simulation (Playwright + AI)
-- [ ] Stripe billing
-- [ ] Public launch
-
----
-
-## Contributing
-
-This project is currently in active development. If you'd like to contribute or collaborate on the research papers, open an issue or reach out.
 
 ---
 
 ## License
 
-MIT License — see [LICENSE](LICENSE) for details.
-
----
-
-<p align="center">Built with Atlas.AI 🌍</p>
+MIT License

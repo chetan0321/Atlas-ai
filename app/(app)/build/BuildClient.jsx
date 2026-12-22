@@ -59,9 +59,9 @@ function BlueprintLoadingOverlay({ step }) {
 
       {/* Steps */}
       <div style={{ textAlign: 'center', maxWidth: '300px' }}>
-        <p style={{
+        <p key={step} style={{
           fontSize: '18px', fontWeight: '700', color: '#fff', marginBottom: '10px',
-          animation: 'step-in 0.4s ease both', key: step
+          animation: 'step-in 0.4s ease both'
         }}>
           {BP_STEPS[step]?.text ?? 'Working…'}
         </p>
@@ -216,17 +216,18 @@ export default function BuildClient({ projectId: initialProjectId }) {
   const [fileCount, setFileCount]               = useState(0)
   const [showFileViewer, setShowFileViewer]     = useState(false)
   const [generationLoading, setGenerationLoading] = useState(false)
+  const isGeneratingRef = useRef(false)
 
   // ── Cycle blueprint loading steps ──
   useEffect(() => {
-    if (!blueprintLoading) { setBpStep(0); return }
+    if (!blueprintLoading) return
     const id = setInterval(() => setBpStep(s => Math.min(s + 1, BP_STEPS.length - 1)), 2200)
     return () => clearInterval(id)
   }, [blueprintLoading])
 
   // ── Cycle risk loading steps ──
   useEffect(() => {
-    if (!riskLoading) { setRiskStep(0); return }
+    if (!riskLoading) return
     const id = setInterval(() => setRiskStep(s => Math.min(s + 1, RISK_STEPS.length - 1)), 2800)
     return () => clearInterval(id)
   }, [riskLoading])
@@ -250,6 +251,7 @@ export default function BuildClient({ projectId: initialProjectId }) {
             setGenerationRunId(data.generationRun.id)
             setAgentStatuses(data.generationRun.agent_statuses || {})
             setGenerationStatus(data.generationRun.status)
+            setGenerationError(data.generationRun.error_message || null)
             setFileCount(data.generationRun.total_tokens_used || 0)
             if (data.generationRun.status === 'completed') {
               loadGeneratedFiles(data.generationRun.id)
@@ -284,6 +286,9 @@ export default function BuildClient({ projectId: initialProjectId }) {
     setLoading(true); goStage('research')
     try {
       const response = await fetch('/api/research', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description: submitted }) })
+      if (!response.ok || !response.body) {
+        throw new Error('Research request failed')
+      }
       const reader = response.body.getReader(); const decoder = new TextDecoder(); let fullText = ''
       while (true) {
         const { done, value } = await reader.read(); if (done) break
@@ -298,15 +303,19 @@ export default function BuildClient({ projectId: initialProjectId }) {
 
   // ── Blueprint ──
   async function handleGenerateBlueprint() {
+    setBpStep(0)
     setBlueprintLoading(true)
     try {
       const res  = await fetch('/api/blueprint/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description, research }) })
+      if (!res.ok) throw new Error('Blueprint generation failed')
       const data = await res.json()
       if (data.blueprint) {
         setBlueprint(data.blueprint); goStage('blueprint')
         const saveRes  = await fetch('/api/project/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'blueprint', projectId, blueprint: data.blueprint }) })
         const saveData = await saveRes.json()
         if (saveData.blueprintId) setBlueprintId(saveData.blueprintId)
+      } else {
+        throw new Error('No blueprint returned')
       }
     } catch { alert('Blueprint generation failed. Try again.') }
     finally { setBlueprintLoading(false) }
@@ -320,7 +329,7 @@ export default function BuildClient({ projectId: initialProjectId }) {
     const currentBlueprintId = saveData.blueprintId || blueprintId
     setBlueprintId(currentBlueprintId); goStage('risk')
     if (riskReport) return
-    setRiskLoading(true); setRiskError(false)
+    setRiskStep(0); setRiskLoading(true); setRiskError(false)
     try {
       const res  = await fetch('/api/risk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ blueprint: finalBlueprint }) })
       if (!res.ok) throw new Error('Risk analysis failed')
@@ -333,18 +342,15 @@ export default function BuildClient({ projectId: initialProjectId }) {
     finally { setRiskLoading(false) }
   }
 
-  async function handleSaveToDashboard() {
-    await fetch('/api/project/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'finalize', projectId, blueprintId }) })
-    goStage('saved')
-  }
-
   // ── Phase 1: Start generation (chunked — bypasses Vercel 60s limit) ──────────
   async function handleStartGeneration() {
+    if (isGeneratingRef.current) return
+    isGeneratingRef.current = true
     setGenerationLoading(true)
     setGenerationError(null)
     goStage('generating')
 
-    let currentStatuses = {
+    const currentStatuses = {
       frontend: 'running', backend: 'skipped', schema: 'skipped',
       security: 'skipped', test: 'running', coordinator: 'waiting',
     }
@@ -360,11 +366,15 @@ export default function BuildClient({ projectId: initialProjectId }) {
 
     try {
       // 1. Save project first
-      await fetch('/api/project/save', {
+      const saveRes = await fetch('/api/project/save', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'finalize', projectId, blueprintId }),
       })
+      if (!saveRes.ok) {
+        const saveErr = await saveRes.json().catch(() => ({}))
+        throw new Error(saveErr.error || 'Failed to save project before generation')
+      }
 
       // 2. Init generation run
       const initRes = await fetch('/api/generate/init', {
@@ -379,12 +389,11 @@ export default function BuildClient({ projectId: initialProjectId }) {
       const { runId } = initData
       setGenerationRunId(runId)
 
-      // 3. Run agents in parallel
+      // 3. Run agents in small batches of 2 to avoid bursting Groq rate limits
       const agentsToRun = ['frontend', 'test']
       if (tier > 1) agentsToRun.push('backend', 'schema', 'security')
 
-      // Use Promise.all to fire them simultaneously, each gets its own 60s Vercel timeout!
-      const agentPromises = agentsToRun.map(async (agent) => {
+      const runOneAgent = async (agent) => {
         try {
           const res = await fetch('/api/generate/agent', {
             method: 'POST',
@@ -393,29 +402,32 @@ export default function BuildClient({ projectId: initialProjectId }) {
           })
           const data = await res.json()
           if (!res.ok) throw new Error(data.error || `${agent} failed`)
-          
-          // Update status as each finishes
-          currentStatuses = { ...currentStatuses, [agent]: 'done' }
-          setAgentStatuses({ ...currentStatuses })
+
+          // Update status as each finishes without clobbering sibling updates
+          setAgentStatuses(prev => ({ ...prev, [agent]: 'done' }))
           return { agent, success: true }
         } catch (err) {
           console.error(`Error in ${agent}:`, err)
-          currentStatuses = { ...currentStatuses, [agent]: 'error' }
-          setAgentStatuses({ ...currentStatuses })
+          setAgentStatuses(prev => ({ ...prev, [agent]: 'error' }))
           return { agent, success: false, error: err.message }
         }
-      })
+      }
 
-      const results = await Promise.all(agentPromises)
-      
+      const results = []
+      const BATCH_SIZE = 2
+      for (let i = 0; i < agentsToRun.length; i += BATCH_SIZE) {
+        const batch = agentsToRun.slice(i, i + BATCH_SIZE)
+        const batchResults = await Promise.all(batch.map(runOneAgent))
+        results.push(...batchResults)
+      }
+
       const anyFailed = results.some(r => !r.success)
       if (anyFailed) {
         throw new Error('One or more agents failed. Check the status panel.')
       }
 
       // 4. Run coordinator
-      currentStatuses = { ...currentStatuses, coordinator: 'running' }
-      setAgentStatuses({ ...currentStatuses })
+      setAgentStatuses(prev => ({ ...prev, coordinator: 'running' }))
 
       const coordRes = await fetch('/api/generate/coordinator', {
         method: 'POST',
@@ -426,8 +438,7 @@ export default function BuildClient({ projectId: initialProjectId }) {
       if (!coordRes.ok) throw new Error(coordData.error || 'Coordinator failed')
 
       // 5. Complete
-      currentStatuses = { ...currentStatuses, coordinator: 'done' }
-      setAgentStatuses({ ...currentStatuses })
+      setAgentStatuses(prev => ({ ...prev, coordinator: 'done' }))
       setGenerationStatus('completed')
       setFileCount(coordData.count || 0)
       
@@ -438,6 +449,7 @@ export default function BuildClient({ projectId: initialProjectId }) {
       setGenerationStatus('failed')
       setGenerationError(err.message || 'Generation failed.')
     } finally {
+      isGeneratingRef.current = false
       setGenerationLoading(false)
     }
   }
@@ -641,9 +653,9 @@ export default function BuildClient({ projectId: initialProjectId }) {
             <div style={{ display:blueprintView==='text'?'block':'none' }}>
               <BlueprintEditor blueprint={blueprint} onApprove={handleApprove}/>
             </div>
-            <div style={{ display:blueprintView==='graph'?'block':'none' }}>
+            {blueprintView==='graph' && (
               <IntentGraph blueprint={blueprint} onConfirm={()=>setBlueprintView('text')}/>
-            </div>
+            )}
           </div>
         )}
 
@@ -666,7 +678,7 @@ export default function BuildClient({ projectId: initialProjectId }) {
               </div>
             )}
             {!riskLoading && !riskError && riskReport && (
-              <RiskReport report={riskReport} onContinue={handleStartGeneration} onBack={()=>goStage('blueprint')}/>
+              <RiskReport report={riskReport} onContinue={handleStartGeneration} onBack={()=>goStage('blueprint')} disabled={generationLoading}/>
             )}
           </div>
         )}
