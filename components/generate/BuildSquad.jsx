@@ -26,6 +26,7 @@ export default function BuildSquad({
   fileCount,
   onDownload,
   onViewFiles,
+  onRetry,
 }) {
   const doneCount   = Object.values(agentStatuses).filter((s) => s === 'done').length
   const totalActive = Object.values(agentStatuses).filter((s) => s !== 'skipped').length
@@ -181,17 +182,32 @@ export default function BuildSquad({
               'You can try regenerating — your blueprint is saved.'
             )}
           </div>
-          <button
-            onClick={() => window.location.reload()}
-            style={{
-              background: 'rgba(255,255,255,0.07)', color: '#fff',
-              border: '1px solid rgba(255,255,255,0.12)',
-              padding: '9px 20px', borderRadius: '8px',
-              fontSize: '13px', cursor: 'pointer',
-            }}
-          >
-            Try Again
-          </button>
+          <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
+            {fileCount > 0 && (
+              <button
+                onClick={onViewFiles}
+                style={{
+                  background: 'rgba(255,255,255,0.07)', color: '#fff',
+                  border: '1px solid rgba(255,255,255,0.12)',
+                  padding: '9px 20px', borderRadius: '8px',
+                  fontSize: '13px', fontWeight: '600', cursor: 'pointer',
+                }}
+              >
+                📁 View Partial Files ({fileCount})
+              </button>
+            )}
+            <button
+              onClick={() => (onRetry ? onRetry() : window.location.reload())}
+              style={{
+                background: 'linear-gradient(135deg,#7c3aed,#4f46e5)', color: '#fff',
+                border: 'none',
+                padding: '9px 20px', borderRadius: '8px',
+                fontSize: '13px', fontWeight: '600', cursor: 'pointer',
+              }}
+            >
+              Try Again
+            </button>
+          </div>
         </div>
       )}
 

@@ -12,34 +12,64 @@ export async function GET(request, { params }) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const { data: project } = await supabase
+    const { data: project, error: projectErr } = await supabase
       .from('projects').select('*').eq('id', id).single()
 
-    if (!project || project.user_id !== user.id) {
+    if (projectErr || !project || project.user_id !== user.id) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 })
     }
 
-    const { data: blueprint } = await supabase
-      .from('blueprints').select('*').eq('project_id', id)
-      .order('created_at', { ascending: false }).limit(1).maybeSingle()
+    const admin = createAdminClient()
 
-    let riskReport = null
-    let generationRun = null
-    if (blueprint) {
-      // Use admin client to bypass RLS on risk_reports and generation_runs
-      const admin = createAdminClient()
-      const { data: riskData } = await admin
-        .from('risk_reports').select('*').eq('blueprint_id', blueprint.id).maybeSingle()
-      riskReport = riskData
+    // Always fetch the latest saved record per stage by project_id so duplicate rows
+    // or older blueprint edits never cause .maybeSingle() PGRST116 errors or lost data.
+    const [blueprintRes, riskRes, runRes] = await Promise.all([
+      admin
+        .from('blueprints')
+        .select('*')
+        .eq('project_id', id)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      admin
+        .from('risk_reports')
+        .select('*')
+        .eq('project_id', id)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      admin
+        .from('generation_runs')
+        .select('*')
+        .eq('project_id', id)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ])
 
-      const { data: runData } = await admin
-        .from('generation_runs').select('*').eq('blueprint_id', blueprint.id).order('created_at', { ascending: false }).limit(1).maybeSingle()
-      generationRun = runData
+    const blueprint = blueprintRes.data || null
+    const riskReport = riskRes.data || null
+    const generationRun = runRes.data || null
+
+    let generatedFiles = []
+    if (generationRun) {
+      const { data: files } = await admin
+        .from('generated_files')
+        .select('file_path, content, agent')
+        .eq('generation_id', generationRun.id)
+        .order('file_path')
+      generatedFiles = files || []
     }
 
-    return NextResponse.json({ project, blueprint, riskReport, generationRun })
-
+    return NextResponse.json({
+      project,
+      blueprint,
+      riskReport,
+      generationRun,
+      generatedFiles,
+    })
   } catch (error) {
+    console.error('Load project error:', error)
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 }

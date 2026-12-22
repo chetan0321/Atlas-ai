@@ -181,6 +181,34 @@ const GLOBAL_CSS = `
   .streaming-cursor    { display:inline-block; width:2px; height:1.1em; background:#a78bfa; margin-left:2px; vertical-align:text-bottom; animation:cursor-blink 0.9s ease-in-out infinite; }
 `
 
+const getCacheKey = (id) => `atlas_build_${id}`
+
+function readProjectCache(id) {
+  if (!id || typeof window === 'undefined') return null
+  try {
+    const raw = window.sessionStorage.getItem(getCacheKey(id))
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
+
+function writeProjectCache(id, snapshot) {
+  if (!id || typeof window === 'undefined') return
+  try {
+    window.sessionStorage.setItem(getCacheKey(id), JSON.stringify(snapshot))
+  } catch {
+    // Ignore storage quota / privacy mode errors — DB remains the source of truth
+  }
+}
+
+function clearProjectCache(id) {
+  if (!id || typeof window === 'undefined') return
+  try {
+    window.sessionStorage.removeItem(getCacheKey(id))
+  } catch {}
+}
+
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function BuildClient({ projectId: initialProjectId }) {
   const router = useRouter()
@@ -232,48 +260,94 @@ export default function BuildClient({ projectId: initialProjectId }) {
     return () => clearInterval(id)
   }, [riskLoading])
 
-  // ── Resume an existing project ──
+  // ── Resume an existing project (hydrate from cache immediately, then sync from DB) ──
   useEffect(() => {
     if (!initialProjectId) return
+    let cancelled = false
+
+    function applySnapshot(data, shouldSetStage) {
+      if (cancelled || !data?.project) return
+      setProjectId(data.project.id)
+      setDescription(data.project.description || '')
+      setResearch(data.project.research_brief || '')
+      if (data.blueprint) {
+        setBlueprintId(data.blueprint.id)
+        setBlueprint(data.blueprint.json)
+      }
+      if (data.riskReport?.report) {
+        setRiskReport(data.riskReport.report)
+      }
+      if (data.generationRun) {
+        setGenerationRunId(data.generationRun.id)
+        setAgentStatuses(data.generationRun.agent_statuses || {})
+        setGenerationStatus(data.generationRun.status)
+        setGenerationError(data.generationRun.error_message || null)
+        const cachedFiles = data.generatedFiles || []
+        if (cachedFiles.length > 0) {
+          setGeneratedFiles(cachedFiles)
+          setFileCount(cachedFiles.length)
+        } else {
+          setFileCount(data.generationRun.total_tokens_used || 0)
+        }
+        if (shouldSetStage) goStage('generating')
+      } else if (shouldSetStage) {
+        if (data.riskReport?.report) {
+          goStage('risk')
+        } else if (data.blueprint) {
+          goStage('blueprint'); setBlueprintView('text')
+        } else if (data.project.research_brief) {
+          goStage('research')
+        }
+      }
+    }
+
     async function load() {
+      let hydratedFromCache = false
+      const cached = readProjectCache(initialProjectId)
+      if (cached?.project) {
+        await Promise.resolve()
+        if (cancelled) return
+        applySnapshot(cached, true)
+        setResuming(false)
+        hydratedFromCache = true
+      }
+
       try {
-        const res  = await fetch(`/api/project/${initialProjectId}`)
+        const res = await fetch(`/api/project/${initialProjectId}`, { cache: 'no-store' })
+        if (!res.ok) return
         const data = await res.json()
-        if (data.project) {
-          setProjectId(data.project.id)
-          setDescription(data.project.description || '')
-          setResearch(data.project.research_brief || '')
-          if (data.blueprint) {
-            setBlueprintId(data.blueprint.id)
-            setBlueprint(data.blueprint.json)
-          }
-          if (data.generationRun) {
-            setGenerationRunId(data.generationRun.id)
-            setAgentStatuses(data.generationRun.agent_statuses || {})
-            setGenerationStatus(data.generationRun.status)
-            setGenerationError(data.generationRun.error_message || null)
-            setFileCount(data.generationRun.total_tokens_used || 0)
-            if (data.generationRun.status === 'completed') {
-              loadGeneratedFiles(data.generationRun.id)
-            }
-            goStage('generating')
-          } else if (data.project.status === 'blueprint') {
-            goStage('saved')
-          } else if (data.riskReport) {
-            setRiskReport(data.riskReport.report)
-            goStage('risk')
-          } else if (data.blueprint) {
-            goStage('blueprint'); setBlueprintView('text')
-          } else if (data.project.research_brief) {
-            goStage('research')
-          }
+        if (!cancelled && data.project) {
+          applySnapshot(data, !hydratedFromCache)
+          writeProjectCache(data.project.id, data)
         }
       } finally {
-        setResuming(false)
+        if (!cancelled) setResuming(false)
       }
     }
     load()
+
+    return () => { cancelled = true }
   }, [initialProjectId])
+
+  // Keep sessionStorage cache synced whenever saved stage data changes
+  useEffect(() => {
+    if (!projectId || resuming) return
+    writeProjectCache(projectId, {
+      project: { id: projectId, description, research_brief: research },
+      blueprint: blueprint ? { id: blueprintId, json: blueprint } : null,
+      riskReport: riskReport ? { report: riskReport } : null,
+      generationRun: generationRunId
+        ? {
+            id: generationRunId,
+            status: generationStatus,
+            agent_statuses: agentStatuses,
+            error_message: generationError,
+            total_tokens_used: fileCount,
+          }
+        : null,
+      generatedFiles,
+    })
+  }, [projectId, resuming, description, research, blueprintId, blueprint, riskReport, generationRunId, generationStatus, agentStatuses, generationError, fileCount, generatedFiles])
 
   function goStage(s) { setStage(s); setStageKey(k => k + 1) }
 
@@ -311,7 +385,7 @@ export default function BuildClient({ projectId: initialProjectId }) {
       const data = await res.json()
       if (data.blueprint) {
         setBlueprint(data.blueprint); goStage('blueprint')
-        const saveRes  = await fetch('/api/project/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'blueprint', projectId, blueprint: data.blueprint }) })
+        const saveRes  = await fetch('/api/project/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'blueprint', projectId, blueprintId, blueprint: data.blueprint }) })
         const saveData = await saveRes.json()
         if (saveData.blueprintId) setBlueprintId(saveData.blueprintId)
       } else {
@@ -324,7 +398,7 @@ export default function BuildClient({ projectId: initialProjectId }) {
   // ── Approve blueprint → Risk ──
   async function handleApprove(finalBlueprint) {
     setBlueprint(finalBlueprint)
-    const saveRes  = await fetch('/api/project/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'blueprint', projectId, blueprint: finalBlueprint }) })
+    const saveRes  = await fetch('/api/project/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'blueprint', projectId, blueprintId, blueprint: finalBlueprint }) })
     const saveData = await saveRes.json()
     const currentBlueprintId = saveData.blueprintId || blueprintId
     setBlueprintId(currentBlueprintId); goStage('risk')
@@ -364,6 +438,7 @@ export default function BuildClient({ projectId: initialProjectId }) {
     setAgentStatuses({ ...currentStatuses })
     setGenerationStatus('running')
 
+    let activeRunId = null
     try {
       // 1. Save project first
       const saveRes = await fetch('/api/project/save', {
@@ -387,6 +462,7 @@ export default function BuildClient({ projectId: initialProjectId }) {
       if (!initRes.ok) throw new Error(initData.error || 'Failed to initialize generation')
       
       const { runId } = initData
+      activeRunId = runId
       setGenerationRunId(runId)
 
       // 3. Run agents in small batches of 2 to avoid bursting Groq rate limits
@@ -446,8 +522,18 @@ export default function BuildClient({ projectId: initialProjectId }) {
 
     } catch (err) {
       console.error('Generation error:', err)
+      const msg = err.message || 'Generation failed.'
       setGenerationStatus('failed')
-      setGenerationError(err.message || 'Generation failed.')
+      setGenerationError(msg)
+      // Persist failure + any partial files so reload/navigation reflects real DB state
+      if (activeRunId && projectId) {
+        fetch('/api/project/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'fail_generation', projectId, runId: activeRunId, errorMessage: msg }),
+        }).catch(() => {})
+        loadGeneratedFiles(activeRunId).catch(() => {})
+      }
     } finally {
       isGeneratingRef.current = false
       setGenerationLoading(false)
@@ -456,8 +542,11 @@ export default function BuildClient({ projectId: initialProjectId }) {
 
   async function loadGeneratedFiles(runId) {
     const res  = await fetch(`/api/generate/files?runId=${runId}`)
+    if (!res.ok) return
     const data = await res.json()
-    setGeneratedFiles(data.files || [])
+    const files = data.files || []
+    setGeneratedFiles(files)
+    if (files.length > 0) setFileCount(files.length)
   }
 
   async function handleDownloadZip() {
@@ -472,8 +561,12 @@ export default function BuildClient({ projectId: initialProjectId }) {
   }
 
   function reset() {
+    clearProjectCache(projectId)
     setProjectId(null); setBlueprintId(null); setInputValue(''); setDescription('')
-    setResearch(''); setBlueprint(null); setRiskReport(null); goStage('idle')
+    setResearch(''); setBlueprint(null); setRiskReport(null)
+    setGenerationRunId(null); setAgentStatuses({}); setGenerationStatus(null)
+    setGenerationError(null); setGeneratedFiles([]); setFileCount(0); setShowFileViewer(false)
+    goStage('idle')
     router.push('/build')
   }
 
@@ -485,10 +578,19 @@ export default function BuildClient({ projectId: initialProjectId }) {
   ]
   const stageIndex = { idle:-1, research:0, blueprint:1, risk:2, saved:2, generating:3 }[stage] ?? -1
 
+  function isStepAvailable(key) {
+    if (key === 'research')   return !!research
+    if (key === 'blueprint')  return !!blueprint
+    if (key === 'risk')       return !!riskReport || riskLoading
+    if (key === 'generating') return !!generationRunId || generationLoading
+    return false
+  }
+
   function goToStep(key) {
-    if (key === 'research'  && research)   goStage('research')
-    if (key === 'blueprint' && blueprint)  { goStage('blueprint'); setBlueprintView('text') }
-    if (key === 'risk'      && riskReport) goStage('risk')
+    if (key === 'research'   && research)                          goStage('research')
+    if (key === 'blueprint'  && blueprint)                         { goStage('blueprint'); setBlueprintView('text') }
+    if (key === 'risk'       && (riskReport || riskLoading))       goStage('risk')
+    if (key === 'generating' && (generationRunId || generationLoading)) goStage('generating')
   }
 
   // ── Resuming skeleton ──────────────────────────────────────────────────────
@@ -522,18 +624,18 @@ export default function BuildClient({ projectId: initialProjectId }) {
       {/* ── Step bar ── */}
       <div style={{ padding:'0 32px', height:'56px', borderBottom:'1px solid rgba(255,255,255,0.06)', display:'flex', alignItems:'center', justifyContent:'center', gap:'0', flexShrink:0, background:'#0d0d18' }}>
         {STEPS.map((s,i) => {
-          const done = stageIndex > i
           const active = stageIndex === i || (stageIndex === -1 && i === 0)
-          const clickable = (s.key==='research'&&research)||(s.key==='blueprint'&&blueprint)||(s.key==='risk'&&riskReport)
+          const clickable = isStepAvailable(s.key)
+          const done = !active && (stageIndex > i || clickable)
           return (
             <div key={s.key} style={{ display:'flex', alignItems:'center' }}>
-              {i>0 && <div style={{ width:'60px', height:'1px', background: done ? 'rgba(139,92,246,0.5)' : 'rgba(255,255,255,0.1)', transition:'background 0.4s' }} />}
+              {i>0 && <div style={{ width:'60px', height:'1px', background: (done || active || clickable) ? 'rgba(139,92,246,0.5)' : 'rgba(255,255,255,0.1)', transition:'background 0.4s' }} />}
               <div className="build-step-pill" onClick={() => clickable && goToStep(s.key)} style={{
                 display:'flex', alignItems:'center', gap:'7px', padding:'5px 14px 5px 6px', borderRadius:'20px',
                 background: active ? 'rgba(139,92,246,0.2)' : 'transparent',
                 border: active ? '1px solid rgba(139,92,246,0.4)' : '1px solid transparent',
                 cursor: clickable ? 'pointer' : 'default',
-                opacity: stageIndex >= i || active ? 1 : 0.4, transition:'all 0.2s'
+                opacity: (stageIndex >= i || active || clickable) ? 1 : 0.4, transition:'all 0.2s'
               }}>
                 <div style={{
                   width:'22px', height:'22px', borderRadius:'50%',
@@ -623,13 +725,20 @@ export default function BuildClient({ projectId: initialProjectId }) {
               )}
             </div>
             {!loading && (
-              <div className="build-section-enter" style={{ display:'flex', justifyContent:'center', marginTop:'32px', marginBottom:'20px' }}>
+              <div className="build-section-enter" style={{ display:'flex', justifyContent:'center', gap:'12px', flexWrap:'wrap', marginTop:'32px', marginBottom:'20px' }}>
+                {blueprint && (
+                  <button onClick={()=>{ goStage('blueprint'); setBlueprintView('text') }}
+                    style={{ background:'rgba(255,255,255,0.07)', color:'#fff', border:'1px solid rgba(255,255,255,0.14)', padding:'13px 28px', fontSize:'14px', fontWeight:'600', borderRadius:'10px', cursor:'pointer', transition:'all 0.18s' }}
+                  >
+                    View Blueprint →
+                  </button>
+                )}
                 <button onClick={handleGenerateBlueprint} disabled={blueprintLoading}
                   style={{ background:'#7c3aed', color:'#fff', border:'none', padding:'13px 36px', fontSize:'14px', fontWeight:'700', borderRadius:'10px', cursor:'pointer', transition:'all 0.18s', display:'flex', alignItems:'center', gap:'8px', boxShadow:'0 4px 20px rgba(124,58,237,0.35)' }}
                   onMouseEnter={e=>{e.currentTarget.style.background='#6d28d9';e.currentTarget.style.transform='translateY(-1px)';e.currentTarget.style.boxShadow='0 6px 24px rgba(124,58,237,0.45)'}}
                   onMouseLeave={e=>{e.currentTarget.style.background='#7c3aed';e.currentTarget.style.transform='translateY(0)';e.currentTarget.style.boxShadow='0 4px 20px rgba(124,58,237,0.35)'}}
                 >
-                  Generate Blueprint →
+                  {blueprint ? 'Regenerate Blueprint' : 'Generate Blueprint →'}
                 </button>
               </div>
             )}
@@ -662,11 +771,16 @@ export default function BuildClient({ projectId: initialProjectId }) {
         {/* RISK */}
         {stage==='risk' && (
           <div key={`risk-${stageKey}`} className="build-slide-enter" style={{ maxWidth:'900px', margin:'24px auto 0' }}>
-            <div style={{ marginBottom:'20px' }}>
+            <div style={{ marginBottom:'20px', display:'flex', alignItems:'center', justifyContent:'space-between', gap:'10px', flexWrap:'wrap' }}>
               <button onClick={()=>goStage('blueprint')} style={{ background:'transparent', color:'rgba(255,255,255,0.4)', border:'1px solid rgba(255,255,255,0.1)', padding:'5px 13px', borderRadius:'7px', fontSize:'12px', fontWeight:'500', cursor:'pointer', transition:'all 0.15s' }}
                 onMouseEnter={e=>{e.currentTarget.style.background='rgba(255,255,255,0.06)';e.currentTarget.style.color='#fff'}}
                 onMouseLeave={e=>{e.currentTarget.style.background='transparent';e.currentTarget.style.color='rgba(255,255,255,0.4)'}}
               >← Blueprint</button>
+              {generationRunId && (
+                <button onClick={()=>goStage('generating')} style={{ background:'rgba(139,92,246,0.15)', color:'#c4b5fd', border:'1px solid rgba(139,92,246,0.3)', padding:'5px 13px', borderRadius:'7px', fontSize:'12px', fontWeight:'600', cursor:'pointer', transition:'all 0.15s' }}>
+                  View Build →
+                </button>
+              )}
             </div>
             {/* riskLoading is handled by the overlay — show nothing here while loading */}
             {!riskLoading && riskError && (
@@ -713,7 +827,17 @@ export default function BuildClient({ projectId: initialProjectId }) {
         {/* GENERATING — live Build Squad panel */}
         {stage==='generating' && (
           <div key={`generating-${stageKey}`} className="build-slide-enter" style={{ maxWidth:'900px', margin:'24px auto 0' }}>
-            <div style={{ display:'flex', alignItems:'center', gap:'8px', marginBottom:'24px' }}>
+            <div style={{ display:'flex', alignItems:'center', gap:'8px', marginBottom:'24px', flexWrap:'wrap' }}>
+              {(riskReport || blueprint) && (
+                <button
+                  onClick={() => goStage(riskReport ? 'risk' : 'blueprint')}
+                  style={{ background:'transparent', color:'rgba(255,255,255,0.4)', border:'1px solid rgba(255,255,255,0.1)', padding:'5px 13px', borderRadius:'7px', fontSize:'12px', fontWeight:'500', cursor:'pointer', transition:'all 0.15s', marginRight:'6px' }}
+                  onMouseEnter={e=>{e.currentTarget.style.background='rgba(255,255,255,0.06)';e.currentTarget.style.color='#fff'}}
+                  onMouseLeave={e=>{e.currentTarget.style.background='transparent';e.currentTarget.style.color='rgba(255,255,255,0.4)'}}
+                >
+                  {riskReport ? '← Risk Analysis' : '← Blueprint'}
+                </button>
+              )}
               <div style={{ width:'28px', height:'28px', borderRadius:'50%', background:'linear-gradient(135deg,#7c3aed,#4f46e5)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:'14px' }}>⚡</div>
               <span style={{ fontSize:'15px', fontWeight:'700', color:'#fff' }}>Generating Your App</span>
               {generationStatus !== 'completed' && generationStatus !== 'failed' && (
@@ -727,6 +851,7 @@ export default function BuildClient({ projectId: initialProjectId }) {
               fileCount={fileCount}
               onDownload={handleDownloadZip}
               onViewFiles={() => setShowFileViewer(true)}
+              onRetry={handleStartGeneration}
             />
             {showFileViewer && generatedFiles.length > 0 && (
               <div style={{ marginTop:'24px', animation:'build-fadein 0.3s ease both' }}>

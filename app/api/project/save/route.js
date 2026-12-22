@@ -60,11 +60,29 @@ export async function POST(request) {
       }).eq('id', projectId).eq('user_id', user.id)
       if (projErr) throw projErr
 
+      // Update the existing blueprint in place (preferring explicit blueprintId, otherwise latest for this project)
+      // so linked risk_reports and generation_runs stay attached instead of creating duplicate rows.
+      if (blueprintId) {
+        const { data: targetBp } = await supabase
+          .from('blueprints')
+          .select('id')
+          .eq('id', blueprintId)
+          .eq('project_id', projectId)
+          .maybeSingle()
+
+        if (targetBp) {
+          const { error } = await supabase.from('blueprints').update({ json: blueprint }).eq('id', targetBp.id)
+          if (error) throw error
+          return NextResponse.json({ blueprintId: targetBp.id })
+        }
+      }
+
       const { data: existing } = await supabase
         .from('blueprints')
         .select('id')
         .eq('project_id', projectId)
-        .eq('approved', false)
+        .order('created_at', { ascending: false })
+        .limit(1)
         .maybeSingle()
 
       if (existing) {
@@ -108,6 +126,8 @@ export async function POST(request) {
         .from('risk_reports')
         .select('id')
         .eq('blueprint_id', blueprintId)
+        .order('created_at', { ascending: false })
+        .limit(1)
         .maybeSingle()
 
       if (existing) {
@@ -137,6 +157,28 @@ export async function POST(request) {
         status: 'blueprint', current_step: 'saved'
       }).eq('id', projectId).eq('user_id', user.id)
       if (projErr) throw projErr
+
+      return NextResponse.json({ success: true })
+    }
+
+    // ── Mark a generation run as failed (prevents stuck 'running' status in DB) ──
+    if (action === 'fail_generation') {
+      const { runId, errorMessage } = body
+      const project = await verifyProjectOwnership(projectId)
+      if (!project) return NextResponse.json({ error: 'Project not found' }, { status: 404 })
+      if (!runId) return NextResponse.json({ error: 'Missing runId' }, { status: 400 })
+
+      const admin = createAdminClient()
+      const { error: runErr } = await admin
+        .from('generation_runs')
+        .update({
+          status: 'failed',
+          error_message: errorMessage || 'One or more agents failed.',
+          completed_at: new Date().toISOString(),
+        })
+        .eq('id', runId)
+        .eq('project_id', projectId)
+      if (runErr) throw runErr
 
       return NextResponse.json({ success: true })
     }
